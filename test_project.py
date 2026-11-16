@@ -16,6 +16,27 @@ def nodes(text):
 
 
 class ProjectTests(unittest.TestCase):
+    def test_node_uses_backup_https_target_after_primary_failure(self):
+        import runtime
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        node = nodes('hy2://p@example.com#test')[0]
+        node['id'] = 'test-node'
+        process = Mock()
+        process.poll.return_value = None
+        with tempfile.TemporaryDirectory() as folder, patch.object(runtime, 'DATA', Path(folder)), \
+                patch.object(runtime.subprocess, 'Popen', return_value=process), \
+                patch.object(runtime, 'run', side_effect=[
+                    SimpleNamespace(returncode=35, stdout=''),
+                    SimpleNamespace(returncode=0, stdout='2001:db8::1\n')
+                ]) as run:
+            result = runtime.test_node(node)
+        self.assertTrue(result['ok'])
+        self.assertTrue(result['fallback'])
+        self.assertEqual(result['exit_ip'], '2001:db8::1')
+        self.assertEqual(run.call_count, 2)
+
     def test_dhcp_address_does_not_pin_pptp_listener(self):
         import runtime
         with patch.dict('os.environ', {}, clear=True), patch.object(

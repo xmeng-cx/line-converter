@@ -240,7 +240,7 @@ def disconnect(username):
 
 
 def test_node(node):
-    """Real HTTPS request through isolated SOCKS ingress, not a TCP-port ping."""
+    """Make a real HTTPS request through an isolated SOCKS ingress."""
     import socket
     import tempfile
     with socket.socket() as s:
@@ -257,13 +257,18 @@ def test_node(node):
         start = time.monotonic()
         try:
             time.sleep(.3)
-            result = run(['curl', '--silent', '--show-error', '--fail', '--max-time', '15',
-                          '--noproxy', '', '--proxy', f'socks5h://127.0.0.1:{port}', 'https://api64.ipify.org'], timeout=18, check=False)
-            if result.returncode or proc.poll() is not None:
-                return {'ok': False, 'message': '节点连接或 HTTPS 请求失败'}
             import ipaddress
-            address = str(ipaddress.ip_address(result.stdout.strip()))
-            return {'ok': True, 'exit_ip': address, 'elapsed_ms': round((time.monotonic() - start) * 1000)}
+            for index, url in enumerate(('https://icanhazip.com', 'https://api64.ipify.org')):
+                result = run(['curl', '--silent', '--show-error', '--fail', '--connect-timeout', '5', '--max-time', '10',
+                              '--noproxy', '', '--proxy', f'socks5h://127.0.0.1:{port}', url], timeout=13, check=False)
+                if result.returncode == 0 and proc.poll() is None:
+                    try:
+                        address = str(ipaddress.ip_address(result.stdout.strip()))
+                    except ValueError:
+                        continue
+                    return {'ok': True, 'exit_ip': address, 'elapsed_ms': round((time.monotonic() - start) * 1000),
+                            'fallback': index > 0}
+            return {'ok': False, 'message': '两个 HTTPS 检测站均无法通过该节点访问'}
         finally:
             proc.terminate()
             try:
