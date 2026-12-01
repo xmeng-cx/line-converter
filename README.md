@@ -4,30 +4,25 @@
 
 ## 一键安装
 
-仓库当前为私有。在 **Armbian / Debian / Ubuntu 的 root 终端**安装 GitHub CLI 并登录有仓库权限的账号（首次需要）：
+在 **Armbian / Debian / Ubuntu 的 root 终端**运行。国内服务器使用以下命令，项目、accel-ppp 和 sing-box 的 GitHub 下载只走 `gh.xmeng.eu.org`：
 
 ```bash
-apt-get update && apt-get install -y gh
-gh auth login
+curl -fsSL https://gh.xmeng.eu.org/https://raw.githubusercontent.com/xmeng-cx/line-converter/main/bootstrap.sh | LINE_GITHUB_PROXY=1 bash
 ```
 
-然后一键安装：
+海外服务器可直连安装：
 
 ```bash
-gh api repos/xmeng-cx/line-converter/contents/bootstrap.sh -H 'Accept: application/vnd.github.raw' | bash
+curl -fsSL https://raw.githubusercontent.com/xmeng-cx/line-converter/main/bootstrap.sh | bash
 ```
 
-如将仓库改为公开，可直接免登录安装：
-
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/xmeng-cx/line-converter/main/bootstrap.sh)
-```
+脚本也会按公网 IP 自动判断是否使用代理；识别失败时，国内服务器可用上面的命令明确指定代理。代理下载失败不会回退直连 GitHub。
 
 指定固定局域网 IP（仅多网卡或固定地址时需要）：
 
 ```bash
 export LINE_LAN_IP=192.168.1.144
-gh api repos/xmeng-cx/line-converter/contents/bootstrap.sh -H 'Accept: application/vnd.github.raw' | bash
+curl -fsSL https://gh.xmeng.eu.org/https://raw.githubusercontent.com/xmeng-cx/line-converter/main/bootstrap.sh | LINE_GITHUB_PROXY=1 bash
 ```
 
 安装后打开 `http://设备局域网IP:8088`，添加订阅，点击 **解析预览 → 应用线路**。安装会编译 accel-ppp，并下载独立的 sing-box，首次安装需要几分钟。

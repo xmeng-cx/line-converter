@@ -10,7 +10,27 @@ ACCEL_COMMIT=c9d938173838d6955c824d141f24672d7037eb4e
 [[ $(uname -s) == Linux ]] || { echo '仅支持 Linux'; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y python3 python3-yaml curl ca-certificates unzip git cmake build-essential libssl-dev libpcre2-dev iptables nftables iproute2 kmod
+apt-get install -y python3 python3-yaml curl ca-certificates unzip cmake build-essential libssl-dev libpcre2-dev iptables nftables iproute2 kmod
+detect_china_ip() {
+    local country
+    country="${LINE_COUNTRY_CODE:-}"
+    if [[ -z "$country" ]]; then
+        country="$(curl -fsS --max-time 5 https://api.country.is 2>/dev/null | sed -n 's/.*"country"[[:space:]]*:[[:space:]]*"\([A-Za-z][A-Za-z]\)".*/\1/p' || true)"
+    fi
+    if [[ -z "$country" ]]; then
+        country="$(curl -fsS --max-time 5 https://ipapi.co/country/ 2>/dev/null || true)"
+    fi
+    [[ "${country^^}" == CN ]]
+}
+case "${LINE_GITHUB_PROXY:-auto}" in
+    1|0) ;;
+    auto) if detect_china_ip; then LINE_GITHUB_PROXY=1; else LINE_GITHUB_PROXY=0; fi ;;
+    *) echo 'LINE_GITHUB_PROXY 仅支持 auto、1、0' >&2; exit 1 ;;
+esac
+github_url() {
+    if [[ "$LINE_GITHUB_PROXY" == 1 ]]; then printf 'https://gh.xmeng.eu.org/%s' "$1"; else printf '%s' "$1"; fi
+}
+if [[ "$LINE_GITHUB_PROXY" == 1 ]]; then echo 'GitHub 下载使用 gh.xmeng.eu.org 代理'; fi
 modprobe pptp
 modprobe nft_tproxy
 modprobe nft_ct
@@ -23,8 +43,9 @@ if [[ "$SOURCE_DIR" != "$APP_DIR" ]]; then
 fi
 if [[ ! -x "$APP_DIR/accel/sbin/accel-pppd" ]]; then
     BUILD_DIR=$(mktemp -d)
-    git clone https://github.com/accel-ppp/accel-ppp.git "$BUILD_DIR/accel"
-    git -C "$BUILD_DIR/accel" checkout "$ACCEL_COMMIT"
+    mkdir "$BUILD_DIR/accel"
+    curl --fail --location --retry 3 "$(github_url "https://github.com/accel-ppp/accel-ppp/archive/$ACCEL_COMMIT.tar.gz")" -o "$BUILD_DIR/accel.tar.gz"
+    tar -xzf "$BUILD_DIR/accel.tar.gz" -C "$BUILD_DIR/accel" --strip-components=1
     cmake -S "$BUILD_DIR/accel" -B "$BUILD_DIR/build" -DCMAKE_INSTALL_PREFIX="$APP_DIR/accel" -DRADIUS=FALSE -DSHAPER=FALSE -DBUILD_IPOE_DRIVER=FALSE
     cmake --build "$BUILD_DIR/build" -j2
     cmake --install "$BUILD_DIR/build"
@@ -41,7 +62,7 @@ if [[ ! -x "$CORE_BINARY" ]]; then
     CORE_VERSION=1.14.1
     ASSET="sing-box-$CORE_VERSION-linux-$ARCH"
     install -d "$APP_DIR/bin"
-    curl --fail --location --retry 3 "https://github.com/SagerNet/sing-box/releases/download/v$CORE_VERSION/$ASSET.tar.gz" -o "$APP_DIR/bin/core.tar.gz"
+    curl --fail --location --retry 3 "$(github_url "https://github.com/SagerNet/sing-box/releases/download/v$CORE_VERSION/$ASSET.tar.gz")" -o "$APP_DIR/bin/core.tar.gz"
     echo "$CORE_SHA  $APP_DIR/bin/core.tar.gz" | sha256sum --check --status
     tar -xzf "$APP_DIR/bin/core.tar.gz" -C "$APP_DIR/bin" --strip-components=1 "$ASSET/sing-box"
     chmod +x "$CORE_BINARY"
